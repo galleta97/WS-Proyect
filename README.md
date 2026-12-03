@@ -89,6 +89,23 @@ Gestor de stock (`/inventory`): tabla de stock con filtros por categoría y
 estado, alta y edición de productos, alta de proveedores, entradas, salidas y
 ajustes, y kardex con filtro de fechas. Todo exportable a XLSX.
 
+## Reportes (`/reports`)
+
+Cuatro reportes generados en el servidor: stock valorizado, productos a
+reponer (con cantidad sugerida y último proveedor), precios frente a la
+competencia y movimientos de almacén por rango de fechas. Cada uno se ve en
+pantalla y se descarga o envía por correo:
+
+| Función | Librería Python | Equivalente en Java |
+|---|---|---|
+| Excel (.xlsx) con formato, filtros y total con fórmula | `openpyxl` | Apache POI |
+| PDF con encabezado, tabla y número de página | `reportlab` | Jasper Reports |
+| Envío por correo con el archivo adjunto | `smtplib` + `email` | Java Mail API |
+
+Para el correo, completa en `.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD` (y opcionalmente `SMTP_FROM`). Con Gmail: `smtp.gmail.com`,
+puerto `587` y una contraseña de aplicación.
+
 ## Seguridad — antes de desplegar esto en producción
 
 Esta autenticación es funcional para desarrollo, pero le faltan capas

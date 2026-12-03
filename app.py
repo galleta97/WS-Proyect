@@ -28,11 +28,13 @@ def create_app():
     from routes.views import views_bp
     from routes.auth import auth_bp
     from routes.inventory_api import inventory_api_bp
+    from routes.reports_api import reports_api_bp
 
     app.register_blueprint(api_bp)
     app.register_blueprint(views_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(inventory_api_bp)
+    app.register_blueprint(reports_api_bp)
 
     with app.app_context():
         from schema import ensure_schema

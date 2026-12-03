@@ -43,3 +43,9 @@ def dashboard():
 @login_required
 def inventory_page():
     return render_template("inventory.html", active="inventory")
+
+
+@views_bp.route("/reports")
+@login_required
+def reports_page():
+    return render_template("reports.html", active="reports")

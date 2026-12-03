@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Reportes{% endblock %}
+{% block page_title %}Reportes{% endblock %}
+
+{% block content %}
+<div class="report-grid" id="report-list"><p class="empty">Cargando…</p></div>
+
+<section class="card" id="preview-card">
+  <div class="card-header">
+    <div>
+      <h2 id="pv-title">Vista previa</h2>
+      <div class="card-meta" id="pv-subtitle">Elige un reporte para verlo aquí antes de descargarlo.</div>
+    </div>
+    <div class="card-actions">
+      <label class="inline-date" id="pv-dates" hidden>Desde <input type="date" id="pv-from"> Hasta <input type="date" id="pv-to"></label>
+      <button class="btn-export" type="button" data-format="xlsx" disabled>Excel</button>
+      <button class="btn-export" type="button" data-format="pdf" disabled>PDF</button>
+      <button class="btn-export" type="button" id="pv-send" disabled>Enviar por correo</button>
+    </div>
+  </div>
+  <div id="pv-message"></div>
+  <div class="report-totals" id="pv-totals" hidden></div>
+  <div class="table-scroll report-table" id="pv-table"><p class="empty">Sin reporte seleccionado</p></div>
+</section>
+
+<dialog class="modal" id="send-modal">
+  <form method="dialog" class="modal-body" id="send-form" autocomplete="off">
+    <h2>Enviar reporte por correo</h2>
+    <p class="field-hint" id="sm-report"></p>
+    <div class="modal-grid send-grid">
+      <div class="field span-2"><label for="sm-to">Para</label><input id="sm-to" type="email" maxlength="150" required></div>
+      <div class="field"><label for="sm-format">Formato</label>
+        <select id="sm-format"><option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF</option></select>
+      </div>
+    </div>
+    <p class="field-hint" id="sm-smtp" hidden>El correo aún no está configurado: completa SMTP_HOST, SMTP_PORT, SMTP_USER y SMTP_PASSWORD en el archivo <code>.env</code>.</p>
+    <div id="sm-message"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-export" id="sm-cancel">Cancelar</button>
+      <button type="submit" class="btn-primary" id="sm-submit">Enviar</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+{% endblock %}

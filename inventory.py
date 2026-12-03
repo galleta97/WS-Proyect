@@ -185,30 +185,7 @@ def dashboard_summary(reference_retail_code=None):
                      .order_by(func.sum(-StockMovement.quantity).desc())
                      .limit(6).all())
 
-    linked = [p for p in products if p.price_code]
-    competitor = latest_competitor_prices({p.price_code for p in linked}, reference_retail_code)
-    comparisons, last_capture = [], None
-    for p in linked:
-        prices = {rc: v for rc, v in competitor.get(p.price_code, {}).items() if v["inStock"]}
-        if not prices:
-            continue
-        retail_code, best = min(prices.items(), key=lambda kv: kv[1]["price"])
-        own = float(p.sale_price)
-        diff = (own - best["price"]) / best["price"] * 100 if best["price"] else 0.0
-        position = "mas_caro" if diff > 0.05 else ("mas_barato" if diff < -0.05 else "igual_mercado")
-        newest = max(v["date"] for v in prices.values())
-        last_capture = newest if last_capture is None or newest > last_capture else last_capture
-        comparisons.append({
-            "code": p.code,
-            "name": p.name,
-            "ownPrice": own,
-            "competitorPrice": best["price"],
-            "retail": retail_code,
-            "diffPct": round(diff, 1),
-            "position": position,
-            "competitors": len(prices),
-        })
-    comparisons.sort(key=lambda c: c["diffPct"], reverse=True)
+    comparisons, last_capture = price_comparisons(products, reference_retail_code)
 
     return {
         "kpis": {
@@ -231,6 +208,40 @@ def dashboard_summary(reference_retail_code=None):
         "lastCapture": last_capture.isoformat() if last_capture else None,
         "referenceRetail": reference_retail_code,
     }
+
+
+def price_comparisons(products, reference_retail_code=None):
+    """Precio propio frente al competidor más barato con stock.
+
+    Devuelve (comparaciones ordenadas de más caro a más barato, fecha de la
+    captura más reciente). La usan el dashboard y el reporte de precios.
+    """
+    linked = [p for p in products if p.price_code]
+    competitor = latest_competitor_prices({p.price_code for p in linked}, reference_retail_code)
+    comparisons, last_capture = [], None
+    for p in linked:
+        prices = {rc: v for rc, v in competitor.get(p.price_code, {}).items() if v["inStock"]}
+        if not prices:
+            continue
+        retail_code, best = min(prices.items(), key=lambda kv: kv[1]["price"])
+        own = float(p.sale_price)
+        diff = (own - best["price"]) / best["price"] * 100 if best["price"] else 0.0
+        position = "mas_caro" if diff > 0.05 else ("mas_barato" if diff < -0.05 else "igual_mercado")
+        newest = max(v["date"] for v in prices.values())
+        last_capture = newest if last_capture is None or newest > last_capture else last_capture
+        comparisons.append({
+            "code": p.code,
+            "name": p.name,
+            "ownPrice": own,
+            "competitorPrice": best["price"],
+            "retail": retail_code,
+            "diffPct": round(diff, 1),
+            "position": position,
+            "competitors": len(prices),
+            "category": p.category.code if p.category else "",
+        })
+    comparisons.sort(key=lambda c: c["diffPct"], reverse=True)
+    return comparisons, last_capture
 
 
 # ---------------------------------------------------------------------------
