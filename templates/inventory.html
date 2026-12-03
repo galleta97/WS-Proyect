@@ -1,70 +1,172 @@
 {% extends "base.html" %}
-{% block title %}Inventario{% endblock %}
-{% block page_title %}Inventario · Registrar movimiento{% endblock %}
+{% block title %}Gestor de stock{% endblock %}
+{% block page_title %}Inventario · Gestor de stock{% endblock %}
 
 {% block content %}
-<div class="tabs" id="type-tabs">
-  <button class="tab active" data-type="ENTRADA">Entrada</button>
-  <button class="tab" data-type="SALIDA">Salida</button>
-  <button class="tab" data-type="AJUSTE">Ajuste</button>
-</div>
-
-<form class="move-form" id="move-form" autocomplete="off">
-  <div class="field">
-    <label for="f-product">Producto</label>
-    <input id="f-product" list="product-list" placeholder="Busca por código o nombre…" required>
-    <datalist id="product-list"></datalist>
-  </div>
-  <div class="field">
-    <label for="f-qty" id="qty-label">Cantidad</label>
-    <input id="f-qty" type="number" step="1" min="1" required>
-  </div>
-  <div class="field" id="supplier-field">
-    <label for="f-supplier">Proveedor</label>
-    <select id="f-supplier"><option value="">— Sin proveedor —</option></select>
-  </div>
-  <div class="field" id="reason-field">
-    <label for="f-reason" id="reason-label">Guía de remisión</label>
-    <input id="f-reason" maxlength="200" list="reason-list">
-    <datalist id="reason-list"></datalist>
-  </div>
-  <button class="btn-primary" id="btn-register" type="submit">Registrar</button>
-</form>
-<div id="form-message" class="form-message"></div>
-
 <div class="kpi-grid">
   <div class="kpi">
-    <div class="kpi-label">Stock actual</div>
-    <div class="kpi-value" id="st-current">—</div>
-    <div class="kpi-sub" id="st-unit">&nbsp;</div>
+    <div class="kpi-label">Productos activos</div>
+    <div class="kpi-value" id="k-products">—</div>
+    <div class="kpi-sub" id="k-products-sub">&nbsp;</div>
   </div>
   <div class="kpi">
-    <div class="kpi-label">Stock mínimo</div>
-    <div class="kpi-value" id="st-min">—</div>
-    <div class="kpi-sub" id="st-alert">&nbsp;</div>
+    <div class="kpi-label">Valor del inventario (a costo)</div>
+    <div class="kpi-value" id="k-value">—</div>
+    <div class="kpi-sub" id="k-value-sub">&nbsp;</div>
   </div>
   <div class="kpi">
-    <div class="kpi-label">Stock después del registro</div>
-    <div class="kpi-value" id="st-after">—</div>
-    <div class="kpi-sub" id="st-after-sub">&nbsp;</div>
+    <div class="kpi-label">En o bajo el stock mínimo</div>
+    <div class="kpi-value is-danger" id="k-low">—</div>
+    <div class="kpi-sub">con alerta abierta</div>
   </div>
   <div class="kpi">
-    <div class="kpi-label">Precio de venta</div>
-    <div class="kpi-value" id="st-price">—</div>
-    <div class="kpi-sub" id="st-cost">&nbsp;</div>
+    <div class="kpi-label">Sin stock</div>
+    <div class="kpi-value is-warn" id="k-zero">—</div>
+    <div class="kpi-sub">no se pueden vender</div>
   </div>
 </div>
 
 <section class="card">
   <div class="card-header">
-    <h2 id="kardex-title">Kardex</h2>
-    <button class="btn-export" id="btn-export-kardex" disabled>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-      XLSX
-    </button>
+    <h2>Stock por producto</h2>
+    <div class="card-actions">
+      <button class="btn-export" id="btn-new-product" type="button">+ Nuevo producto</button>
+      <button class="btn-export" id="btn-export-stock" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        XLSX
+      </button>
+    </div>
   </div>
-  <div class="table-scroll" id="kardex-wrap"><p class="empty">Selecciona un producto para ver su kardex</p></div>
+  <div class="stock-toolbar">
+    <input id="s-search" type="search" placeholder="Buscar por código o nombre…" aria-label="Buscar producto">
+    <select id="s-category" aria-label="Categoría"><option value="">Todas las categorías</option></select>
+    <select id="s-status" aria-label="Estado">
+      <option value="">Todos los estados</option>
+      <option value="ALERTA">Con alerta (bajo, crítico o sin stock)</option>
+      <option value="SIN_STOCK">Sin stock</option>
+      <option value="CRITICO">Crítico</option>
+      <option value="BAJO">Bajo</option>
+      <option value="OK">OK</option>
+    </select>
+    <label class="check"><input type="checkbox" id="s-inactive"> Ver inactivos</label>
+    <span class="card-meta" id="s-count"></span>
+  </div>
+  <div class="table-scroll stock-table" id="stock-wrap"><p class="empty">Cargando…</p></div>
 </section>
+
+<section class="card" id="move-card">
+  <div class="card-header">
+    <h2>Registrar movimiento</h2>
+  </div>
+  <div class="tabs" id="type-tabs">
+    <button class="tab active" data-type="ENTRADA" type="button">Entrada</button>
+    <button class="tab" data-type="SALIDA" type="button">Salida</button>
+    <button class="tab" data-type="AJUSTE" type="button">Ajuste</button>
+  </div>
+
+  <form class="move-form" id="move-form" autocomplete="off">
+    <div class="field">
+      <label for="f-product">Producto</label>
+      <input id="f-product" list="product-list" placeholder="Busca por código o nombre…" required>
+      <datalist id="product-list"></datalist>
+    </div>
+    <div class="field">
+      <label for="f-qty" id="qty-label">Cantidad</label>
+      <input id="f-qty" type="number" step="1" min="1" required>
+    </div>
+    <div class="field" id="supplier-field">
+      <label for="f-supplier">Proveedor <button type="button" class="link-btn" id="btn-new-supplier">+ nuevo</button></label>
+      <select id="f-supplier"><option value="">— Sin proveedor —</option></select>
+    </div>
+    <div class="field" id="reason-field">
+      <label for="f-reason" id="reason-label">Guía de remisión</label>
+      <input id="f-reason" maxlength="200" list="reason-list">
+      <datalist id="reason-list"></datalist>
+    </div>
+    <button class="btn-primary" id="btn-register" type="submit">Registrar</button>
+  </form>
+  <div id="form-message" class="form-message"></div>
+
+  <div class="kpi-grid compact">
+    <div class="kpi">
+      <div class="kpi-label">Stock actual</div>
+      <div class="kpi-value" id="st-current">—</div>
+      <div class="kpi-sub" id="st-unit">&nbsp;</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Stock mínimo</div>
+      <div class="kpi-value" id="st-min">—</div>
+      <div class="kpi-sub" id="st-alert">&nbsp;</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Stock después del registro</div>
+      <div class="kpi-value" id="st-after">—</div>
+      <div class="kpi-sub" id="st-after-sub">&nbsp;</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Precio de venta</div>
+      <div class="kpi-value" id="st-price">—</div>
+      <div class="kpi-sub" id="st-cost">&nbsp;</div>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="kardex-card">
+  <div class="card-header">
+    <h2 id="kardex-title">Kardex</h2>
+    <div class="card-actions">
+      <label class="inline-date">Desde <input type="date" id="k-from"></label>
+      <label class="inline-date">Hasta <input type="date" id="k-to"></label>
+      <button class="btn-export" id="btn-export-kardex" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        XLSX
+      </button>
+    </div>
+  </div>
+  <div class="table-scroll kardex-table" id="kardex-wrap"><p class="empty">Elige un producto de la tabla o del formulario para ver su kardex</p></div>
+</section>
+
+<dialog class="modal" id="product-modal">
+  <form method="dialog" class="modal-body" id="product-form" autocomplete="off">
+    <h2 id="pm-title">Nuevo producto</h2>
+    <div class="modal-grid">
+      <div class="field"><label for="pm-code">Código</label><input id="pm-code" maxlength="20" required></div>
+      <div class="field span-2"><label for="pm-name">Nombre</label><input id="pm-name" maxlength="200" required></div>
+      <div class="field"><label for="pm-category">Categoría</label><select id="pm-category" required></select></div>
+      <div class="field"><label for="pm-unit">Unidad</label><input id="pm-unit" maxlength="20" list="unit-list" value="unidad"></div>
+      <datalist id="unit-list"><option value="unidad"><option value="kg"><option value="m"><option value="m³"><option value="galón"><option value="caja"><option value="bolsa"></datalist>
+      <div class="field"><label for="pm-min">Stock mínimo</label><input id="pm-min" type="number" min="0" step="1" value="5" required></div>
+      <div class="field"><label for="pm-cost">Costo (S/)</label><input id="pm-cost" type="number" min="0" step="0.01" required></div>
+      <div class="field"><label for="pm-price">Precio de venta (S/)</label><input id="pm-price" type="number" min="0" step="0.01" required></div>
+      <div class="field" id="pm-initial-field"><label for="pm-initial">Stock inicial</label><input id="pm-initial" type="number" min="0" step="1" value="0"></div>
+      <div class="field span-2"><label for="pm-pricecode">Código para comparar precios (EAN o modelo)</label><input id="pm-pricecode" maxlength="160" placeholder="Opcional: enlaza el producto con los precios de la competencia"></div>
+      <label class="check" id="pm-active-field"><input type="checkbox" id="pm-active" checked> Producto activo</label>
+    </div>
+    <p class="field-hint" id="pm-hint">El stock inicial se registra en el kardex como un ajuste “Inventario inicial”.</p>
+    <div id="pm-message"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-export" id="pm-cancel">Cancelar</button>
+      <button type="submit" class="btn-primary" id="pm-save">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="supplier-modal">
+  <form method="dialog" class="modal-body" id="supplier-form" autocomplete="off">
+    <h2>Nuevo proveedor</h2>
+    <div class="modal-grid">
+      <div class="field"><label for="sm-ruc">RUC</label><input id="sm-ruc" inputmode="numeric" maxlength="11" required></div>
+      <div class="field span-2"><label for="sm-name">Razón social</label><input id="sm-name" maxlength="200" required></div>
+      <div class="field"><label for="sm-phone">Teléfono</label><input id="sm-phone" maxlength="20"></div>
+      <div class="field span-2"><label for="sm-email">Correo</label><input id="sm-email" type="email" maxlength="150"></div>
+    </div>
+    <div id="sm-message"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-export" id="sm-cancel">Cancelar</button>
+      <button type="submit" class="btn-primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

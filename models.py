@@ -266,6 +266,9 @@ class PriceEntry(db.Model):
     url = db.Column(db.String(300), nullable=True)             # URL publica del producto en la tienda
     name = db.Column(db.String(300), nullable=True)            # nombre tal como lo publica la tienda
     ean = db.Column(db.String(20), nullable=True)              # solo si es un EAN-13 valido
+    # True en los precios inventados por generar_datos_demo.py (historial de
+    # demostración). Los precios capturados de verdad quedan en False.
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     category = db.relationship("Category")
     retail = db.relationship("Retail")
@@ -308,6 +311,7 @@ class PriceAlert(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     notified = db.Column(db.Boolean, nullable=False, default=False)
     notify_error = db.Column(db.String(300), nullable=True)
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     retail = db.relationship("Retail")
 

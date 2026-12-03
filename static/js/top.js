@@ -377,11 +377,15 @@ function positionBadge(position) {
 
     const fromInput = document.getElementById("graph-from");
     const toInput = document.getElementById("graph-to");
-    const today = new Date();
-    const twoWeeksAgo = new Date(today);
-    twoWeeksAgo.setDate(today.getDate() - 14);
-    if (!fromInput.value) fromInput.value = localDateISO(twoWeeksAgo);
-    if (!toInput.value) toInput.value = localDateISO(today);
+    // El rango por defecto termina en el último precio capturado de los
+    // productos elegidos (no en "hoy"): si la captura de una categoría se
+    // detuvo hace días, los gráficos igual muestran sus últimas 2 semanas.
+    const latest = latestPriceDate(products);
+    const end = latest ? new Date(latest + "T00:00:00") : new Date();
+    const start = new Date(end);
+    start.setDate(end.getDate() - 14);
+    fromInput.value = localDateISO(start);
+    toInput.value = localDateISO(end);
 
     document.getElementById("selected-chips").innerHTML = products
       .map(p => `<span class="cs-chip">${p}</span>`).join("");
@@ -393,6 +397,16 @@ function positionBadge(position) {
 
     graphsSection.style.display = "block";
     graphsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function latestPriceDate(products) {
+    const wanted = new Set(products);
+    let latest = "";
+    lastRows.forEach(row => {
+      if (!wanted.has(row.product)) return;
+      Object.values(row.priceDates || {}).forEach(d => { if (d && d > latest) latest = d; });
+    });
+    return latest;
   }
 
   async function loadGraphs(products, fromDate, toDate) {

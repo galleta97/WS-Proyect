@@ -63,6 +63,32 @@ python app.py
 - Con datos reales, deja `ENABLE_PRICE_WATCHER=false` en `.env`: ese hilo
   inventa variaciones de precio solo para la demo.
 
+## Datos de demostración (historial y gestor de stock)
+
+Para la presentación hace falta historial de precios y movimientos de
+almacén. Con la base ya cargada (capturas reales + `cargar_ferreteria.py`):
+
+```
+python generar_datos_demo.py          # historial de precios: últimos 180 días hasta hoy
+python seed_inventory.py --reset      # catálogo propio, proveedores y kardex de 180 días
+python app.py
+```
+
+- `generar_datos_demo.py` rellena solo los productos con menos de 30 días de
+  historial real, sigue la tendencia de cada tienda (cambios de precio,
+  promociones, quiebres de stock) y crea alertas de precio de los últimos 14 días.
+  Todo lo que genera queda marcado `is_demo`: los datos reales no se tocan.
+  Antes de escribir hace una copia `precios.backup-demo-<fecha>.db`.
+- Es idempotente: si lo corres otra vez otro día, solo agrega los días que faltan.
+- Opciones: `--desde AAAA-MM-DD`, `--hasta AAAA-MM-DD`, `--reset` (rehace lo
+  ficticio), `--borrar` (quita todo lo ficticio), `--sin-alertas`.
+- `seed_inventory.py --reset` rehace el inventario de prueba; `--dias N` cambia
+  cuántos días de kardex se generan (por defecto 180).
+
+Gestor de stock (`/inventory`): tabla de stock con filtros por categoría y
+estado, alta y edición de productos, alta de proveedores, entradas, salidas y
+ajustes, y kardex con filtro de fechas. Todo exportable a XLSX.
+
 ## Seguridad — antes de desplegar esto en producción
 
 Esta autenticación es funcional para desarrollo, pero le faltan capas

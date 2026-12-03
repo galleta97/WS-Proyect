@@ -34,6 +34,10 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(inventory_api_bp)
 
+    with app.app_context():
+        from schema import ensure_schema
+        ensure_schema()
+
     @app.context_processor
     def inject_user():
         return {

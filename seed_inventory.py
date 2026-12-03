@@ -14,8 +14,12 @@ Qué hace:
        debajo y 10 % por encima del competidor más barato) y el costo, el 72 %.
      - modo "tv": la demo anterior con televisores, donde Promart hace de
        precio propio.
-  4. Simula 30 días de entradas, salidas y ajustes con proveedores ficticios,
-     para que el dashboard tenga rotación, alertas y movimientos del día.
+  4. Agrega productos propios de la ferretería que no se comparan con la
+     competencia (clavos, tornillos, arena...), como en un catálogo real.
+  5. Simula --dias días de entradas, salidas y ajustes (180 por defecto,
+     hasta hoy) con proveedores ficticios, para que el dashboard, el gestor
+     de stock y el kardex tengan historial, rotación, alertas y movimientos
+     del día.
 
 Los proveedores, el precio propio y los movimientos son ficticios; sirven solo
 para la demo. Los precios de la competencia son los capturados.
@@ -24,6 +28,7 @@ Uso:
   python seed_inventory.py                 # 60 productos de ferretería si no hay inventario
   python seed_inventory.py --reset         # borra SOLO los datos de inventario y recarga
   python seed_inventory.py --n 80 --reset  # otra cantidad
+  python seed_inventory.py --dias 90 --reset  # otro período de historial
   python seed_inventory.py --modo tv --reset
 """
 
@@ -44,6 +49,22 @@ SUPPLIERS = [
     ("20999999901", "Distribuidora Andina S.A.C."),
     ("20999999902", "Importaciones del Pacífico S.A.C."),
     ("20999999903", "Electro Mayorista Lima E.I.R.L."),
+    ("20999999904", "Ferretera del Norte S.A.C."),
+    ("20999999905", "Agregados y Cementos Lima S.R.L."),
+]
+# Productos propios de la ferretería (sin equivalente en las cadenas):
+# (código, nombre, categoría, unidad, costo, precio de venta, stock mínimo)
+OWN_PRODUCTS = [
+    ("FER-P001", "Clavos de acero 2\" x kg", "FERRETERIA", "kg", 6.20, 9.90, 20),
+    ("FER-P002", "Clavos para madera 3\" x kg", "FERRETERIA", "kg", 5.80, 8.90, 20),
+    ("FER-P003", "Tornillo autorroscante 8 x 1\" (caja x 100)", "FERRETERIA", "caja", 7.50, 12.90, 10),
+    ("FER-P004", "Alambre negro N.º 16 x kg", "MATERIALES DE CONSTRUCCION", "kg", 6.90, 10.50, 25),
+    ("FER-P005", "Arena gruesa x m³", "MATERIALES DE CONSTRUCCION", "m³", 38.00, 55.00, 4),
+    ("FER-P006", "Piedra chancada 1/2\" x m³", "MATERIALES DE CONSTRUCCION", "m³", 52.00, 75.00, 3),
+    ("FER-P007", "Cinta teflón 1/2\" x 10 m", "GASFITERIA", "unidad", 0.60, 1.50, 30),
+    ("FER-P008", "Codo PVC desagüe 2\" x 90°", "GASFITERIA", "unidad", 1.10, 2.50, 25),
+    ("FER-P009", "Brocha 3\" cerda natural", "PINTURAS", "unidad", 4.20, 7.90, 12),
+    ("FER-P010", "Wincha 5 m", "HERRAMIENTAS", "unidad", 9.50, 16.90, 6),
 ]
 SALE_REASONS = ["Venta mostrador", "Venta mostrador", "Venta mostrador", "Venta web", "Venta corporativa"]
 
@@ -115,11 +136,13 @@ def product_name(code):
 
 
 def simulate(product, user_id, suppliers, rng, start, now, popularity):
-    """30 días de movimientos para un producto."""
+    """Movimientos de un producto desde `start` hasta `now`."""
     def at(day, hour, minute):
         return start + timedelta(days=day, hours=hour, minutes=minute)
 
-    initial = rng.randint(12, 35)
+    # Lotes proporcionales al stock mínimo (no es lo mismo arena que clavos).
+    lot_min, lot_max = max(12, 2 * product.min_stock), max(30, 4 * product.min_stock)
+    initial = rng.randint(lot_min, lot_max + 5)
     register_movement(product.id, "AJUSTE", initial, user_id,
                       reason="Inventario inicial", when=at(0, 8, 0), commit=False)
     guide = rng.randint(4000, 4900)
@@ -131,7 +154,7 @@ def simulate(product, user_id, suppliers, rng, start, now, popularity):
         when = at(day, 8, 30)
         if day and product.stock <= product.min_stock and rng.random() < 0.45 and when < now - timedelta(days=2):
             guide += 1
-            register_movement(product.id, "ENTRADA", rng.randint(12, 30), user_id,
+            register_movement(product.id, "ENTRADA", rng.randint(lot_min, lot_max), user_id,
                               supplier_id=rng.choice(suppliers).id,
                               reason=f"T001-{guide:06d}", when=when, commit=False)
         hours = sorted(rng.sample(range(9, 20), 4))
@@ -156,6 +179,8 @@ def main():
     parser.add_argument("--modo", choices=("ferreteria", "tv"), default="ferreteria",
                         help="catálogo demo: ferretería (por defecto) o televisores")
     parser.add_argument("--reset", action="store_true", help="borra los datos de inventario antes de cargar")
+    parser.add_argument("--dias", type=int, default=180,
+                        help="días de historial de movimientos hasta hoy (por defecto 180)")
     args = parser.parse_args()
 
     app = create_app()
@@ -194,7 +219,7 @@ def main():
         db.session.flush()
 
         now = datetime.now().replace(second=0, microsecond=0)
-        start = (now - timedelta(days=30)).replace(hour=0, minute=0)
+        start = (now - timedelta(days=max(args.dias, 1))).replace(hour=0, minute=0)
         for i, (code, price) in enumerate(models, start=1):
             name, row = product_name(code)
             product = Product(
@@ -211,10 +236,25 @@ def main():
             db.session.add(product)
             db.session.flush()
             simulate(product, user.id, suppliers, rng, start, now, popularity=rng.uniform(0.05, 0.55))
+
+        if args.modo == "ferreteria":
+            for code, name, cat_code, unit, cost, price, min_stock in OWN_PRODUCTS:
+                cat = Category.query.filter_by(code=cat_code).first()
+                if cat is None:
+                    cat = Category(code=cat_code)
+                    db.session.add(cat)
+                    db.session.flush()
+                product = Product(code=code, name=name, category_id=cat.id, unit=unit, cost=cost,
+                                  sale_price=price, stock=0, min_stock=min_stock, price_code=None)
+                db.session.add(product)
+                db.session.flush()
+                # Los productos de alta rotación (clavos, teflón) se venden más seguido.
+                simulate(product, user.id, suppliers, rng, start, now,
+                         popularity=0.7 if min_stock >= 20 else rng.uniform(0.2, 0.5))
         db.session.commit()
 
         low = sum(1 for p in Product.query.all() if p.min_stock and p.stock <= p.min_stock)
-        print(f"Productos: {len(models)} · movimientos: {StockMovement.query.count()} · "
+        print(f"Productos: {Product.query.count()} · movimientos: {StockMovement.query.count()} · "
               f"alertas abiertas: {StockAlert.query.filter_by(status='ABIERTA').count()} · "
               f"en o bajo el mínimo: {low}")
 

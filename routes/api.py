@@ -358,6 +358,17 @@ def prices_matrix():
     # una fecha exacta dejaba una de las dos columnas vacía aunque sí
     # tuviera un precio reciente.
     # id desempata varias corridas el mismo día (mayor id = captura más reciente)
+    # Rendimiento (RNF04): en vez de traer todo el historial a Python, la base
+    # calcula la última fecha de cada (producto, tienda) y solo se cargan las
+    # filas de esa fecha. Con ~300 mil precios pasa de varios segundos a < 1 s.
+    last_dates = (q.with_entities(PriceEntry.product_code.label("pc"),
+                                  PriceEntry.retail_id.label("rid"),
+                                  func.max(PriceEntry.date).label("last_date"))
+                  .group_by(PriceEntry.product_code, PriceEntry.retail_id)
+                  .subquery())
+    q = q.join(last_dates, db.and_(PriceEntry.product_code == last_dates.c.pc,
+                                   PriceEntry.retail_id == last_dates.c.rid,
+                                   PriceEntry.date == last_dates.c.last_date))
     rows_desc = q.order_by(PriceEntry.date.desc(), PriceEntry.id.desc()).all()
     seen, latest = set(), []
     for row in rows_desc:

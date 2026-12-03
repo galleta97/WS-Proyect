@@ -589,3 +589,80 @@ td.num, th.num{ text-align:right; font-variant-numeric:tabular-nums; white-space
 }
 .row-link{ white-space:nowrap; color:inherit; text-decoration:none; border-bottom:1px dashed var(--muted); }
 .row-link:hover{ color:var(--accent); border-color:var(--accent); }
+
+/* ---------- Gestor de stock ---------- */
+.card + .card{ margin-top:20px; }
+.card-actions{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.stock-toolbar{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-bottom:14px;
+}
+.stock-toolbar input[type="search"],
+.stock-toolbar select,
+.inline-date input{
+  border:1px solid var(--border);
+  border-radius:8px;
+  height:36px;
+  padding:0 10px;
+  font-size:13px;
+  background:var(--white);
+  color:var(--text);
+}
+.stock-toolbar input[type="search"]{ flex:1 1 240px; min-width:200px; }
+.stock-toolbar input:focus, .stock-toolbar select:focus, .inline-date input:focus{ outline:none; border-color:var(--accent); }
+.stock-toolbar .card-meta{ margin-left:auto; }
+.check{ display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); cursor:pointer; }
+.inline-date{ display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+
+.stock-table, .kardex-table{ max-height:460px; overflow:auto; border:1px solid var(--border); border-radius:8px; }
+.stock-table thead th, .kardex-table thead th{ position:sticky; top:0; z-index:1; background:var(--white); }
+.stock-table tbody tr{ cursor:pointer; }
+.stock-table tbody tr:hover{ background:#fafaff; }
+.stock-table tbody tr.is-selected{ background:var(--accent-soft); }
+.stock-table tbody tr.is-inactive td{ color:var(--muted); }
+.stock-table td, .kardex-table td{ padding:9px 12px; }
+.unit{ font-size:11px; color:var(--muted); }
+.stock-table td:first-child, .stock-table td.num, .kardex-table td:first-child{ white-space:nowrap; }
+.row-actions{ white-space:nowrap; text-align:right; }
+.link-btn{
+  background:none;
+  border:none;
+  padding:0 4px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--accent);
+  cursor:pointer;
+}
+.link-btn:hover{ text-decoration:underline; }
+.kardex-summary{ font-size:12px; color:var(--muted); padding:10px 12px; border-bottom:1px solid var(--border); }
+.kpi-grid.compact{ margin:0; }
+.kpi-grid.compact .kpi-value{ font-size:24px; }
+#move-card .move-form{ padding-top:12px; }
+.field label .link-btn{ margin-left:4px; }
+
+.modal{
+  margin:auto;
+  border:none;
+  border-radius:14px;
+  padding:0;
+  width:min(680px, calc(100vw - 32px));
+  box-shadow:0 20px 60px rgba(13, 16, 41, 0.25);
+}
+.modal::backdrop{ background:rgba(13, 16, 41, 0.45); }
+.modal-body{ padding:24px 26px; }
+.modal-body h2{ font-size:18px; font-weight:700; margin-bottom:16px; }
+.modal-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; }
+.modal-grid .span-2{ grid-column:span 2; }
+.modal-grid .check{ grid-column:1 / -1; }
+.modal .field-hint{ margin-top:12px; }
+.modal-actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+.modal-actions .btn-export{ height:40px; padding:0 18px; }
+.modal [id$="-message"]{ margin-top:12px; }
+
+@media (max-width: 760px){
+  .modal-grid{ grid-template-columns:minmax(0, 1fr); }
+  .modal-grid .span-2{ grid-column:auto; }
+}

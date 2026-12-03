@@ -7,6 +7,7 @@ Lógica de negocio del módulo de inventario (Vigía).
 - dashboard_summary(): calcula los indicadores y listas del dashboard.
 """
 
+import re
 from datetime import datetime, timedelta
 
 from sqlalchemy import func
@@ -230,3 +231,95 @@ def dashboard_summary(reference_retail_code=None):
         "lastCapture": last_capture.isoformat() if last_capture else None,
         "referenceRetail": reference_retail_code,
     }
+
+
+# ---------------------------------------------------------------------------
+# Catálogo: alta y edición de productos y proveedores (gestor de stock)
+# ---------------------------------------------------------------------------
+
+def _money(value, field):
+    try:
+        v = round(float(value), 2)
+    except (TypeError, ValueError):
+        raise InventoryError(f"{field}: ingresa un monto válido.")
+    if v < 0:
+        raise InventoryError(f"{field} no puede ser negativo.")
+    return v
+
+
+def _non_negative_int(value, field):
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        raise InventoryError(f"{field}: ingresa un número entero.")
+    if v < 0:
+        raise InventoryError(f"{field} no puede ser negativo.")
+    return v
+
+
+def _apply_product_fields(product, data):
+    from models import Category
+
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise InventoryError("Ingresa el nombre del producto.")
+    category = db.session.get(Category, int(data.get("categoryId") or 0))
+    if category is None:
+        raise InventoryError("Elige una categoría.")
+    product.name = name[:200]
+    product.category_id = category.id
+    product.unit = ((data.get("unit") or "unidad").strip() or "unidad")[:20]
+    product.cost = _money(data.get("cost"), "El costo")
+    product.sale_price = _money(data.get("salePrice"), "El precio de venta")
+    product.min_stock = _non_negative_int(data.get("minStock", 0), "El stock mínimo")
+    product.price_code = (data.get("priceCode") or "").strip()[:160] or None
+    if "active" in data:
+        product.active = bool(data.get("active"))
+
+
+def create_product(data, user_id):
+    """Crea un producto; el stock inicial entra como un AJUSTE en el kardex."""
+    code = (data.get("code") or "").strip().upper()
+    if not code:
+        raise InventoryError("Ingresa el código del producto.")
+    if Product.query.filter(func.upper(Product.code) == code).first():
+        raise InventoryError(f"Ya existe un producto con el código {code}.")
+    initial = _non_negative_int(data.get("initialStock", 0), "El stock inicial")
+    product = Product(code=code[:20], stock=0, active=True)
+    _apply_product_fields(product, data)
+    db.session.add(product)
+    db.session.flush()
+    if initial:
+        register_movement(product.id, "AJUSTE", initial, user_id, reason="Inventario inicial", commit=False)
+    else:
+        _sync_stock_alert(product, datetime.now())
+    db.session.commit()
+    return product
+
+
+def update_product(product_id, data):
+    """Edita los datos del producto. El stock solo cambia con movimientos."""
+    product = db.session.get(Product, int(product_id))
+    if product is None:
+        raise InventoryError("El producto no existe.")
+    _apply_product_fields(product, data)
+    _sync_stock_alert(product, datetime.now())   # el mínimo pudo cambiar
+    db.session.commit()
+    return product
+
+
+def create_supplier(data):
+    ruc = re.sub(r"\D", "", str(data.get("ruc") or ""))
+    if len(ruc) != 11:
+        raise InventoryError("El RUC debe tener 11 dígitos.")
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise InventoryError("Ingresa la razón social.")
+    if Supplier.query.filter_by(ruc=ruc).first():
+        raise InventoryError("Ya existe un proveedor con ese RUC.")
+    supplier = Supplier(ruc=ruc, business_name=name[:200],
+                        phone=(data.get("phone") or "").strip()[:20] or None,
+                        email=(data.get("email") or "").strip()[:150] or None)
+    db.session.add(supplier)
+    db.session.commit()
+    return supplier
