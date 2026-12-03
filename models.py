@@ -95,6 +95,7 @@ class Importer(db.Model):
     __tablename__ = "importers"
     id = db.Column(db.Integer, primary_key=True)
     code = db.Column(db.String(200), nullable=False)
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     def to_dict(self):
         return {"id": self.id, "code": self.code}
@@ -151,6 +152,7 @@ class ImportRecord(db.Model):
     feature1 = db.Column(db.String(40), nullable=True)
     feature2 = db.Column(db.String(80), nullable=True)
     origin = db.Column(db.String(120), nullable=True)
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     category = db.relationship("Category")
     brand = db.relationship("Brand")
@@ -186,6 +188,7 @@ class WebHome(db.Model):
     retail_id = db.Column(db.Integer, db.ForeignKey("retails.id"), nullable=False)
     url = db.Column(db.String(300), nullable=False)
     created_at = db.Column(db.Date, nullable=False, default=date.today)
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     retail = db.relationship("Retail")
 
@@ -212,6 +215,7 @@ class WebHomePrice(db.Model):
     normal = db.Column(db.Numeric(12, 2), nullable=True)
     discounts = db.Column(db.String(60), nullable=True)
     description = db.Column(db.Text, nullable=True)
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("0"))
 
     retail = db.relationship("Retail")
     brand = db.relationship("Brand")

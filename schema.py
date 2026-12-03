@@ -14,6 +14,10 @@ from extensions import db
 COLUMNS = [
     ("price_entries", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
     ("price_alerts", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("importers", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("import_records", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("web_homes", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("web_home_prices", "is_demo", "BOOLEAN NOT NULL DEFAULT 0"),
 ]
 
 

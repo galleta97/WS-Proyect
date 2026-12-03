@@ -23,6 +23,10 @@ ocasionales (entre -6 % y +7 %), promociones de 3 a 9 días (entre 7 % y 20 %
 de descuento, con el precio normal como precio de lista) y algunos días sin
 stock. Los precios terminan en ,90 como en las tiendas.
 
+Además crea importaciones ficticias (marcas importadas de ferretería, últimos
+6 meses) y precios destacados en las webs de las tiendas (últimos 14 días),
+para las pantallas Importaciones y Precios en webs.
+
 También crea alertas de cambio de precio y de stock de los últimos 14 días
 para las categorías de ferretería (no para televisores, que generarían
 miles).
@@ -229,7 +233,120 @@ def _category_last_real(pairs):
 def delete_demo(con):
     prices = con.execute(text("DELETE FROM price_entries WHERE is_demo = 1")).rowcount
     alerts = con.execute(text("DELETE FROM price_alerts WHERE is_demo = 1")).rowcount
+    delete_extras(con)
     return prices, alerts
+
+
+# ---------------------------------------------------------------------------
+# Importaciones y precios destacados en las webs (pantallas Importaciones y
+# Precios en webs). También ficticios y marcados con is_demo.
+# ---------------------------------------------------------------------------
+
+IMPORT_BRANDS = ("BOSCH", "STANLEY", "BTICINO", "FORTE")   # marcas importadas
+DEMO_IMPORTERS = (
+    "IMPORTADORA FERRETERA DEL PACIFICO S.A.C. (demo)",
+    "DISTRIBUIDORA ANDINA DE HERRAMIENTAS S.A. (demo)",
+    "COMERCIAL CONSTRUCTOR LIMA S.A.C. (demo)",
+)
+DEMO_HOMES = {"PROMART": "https://www.promart.pe/", "SODIMAC": "https://www.sodimac.com.pe/sodimac-pe/",
+              "OECHSLE": "https://www.oechsle.pe/", "PLAZAVEA": "https://www.plazavea.com.pe/"}
+HOME_DAYS = 14
+
+
+def delete_extras(con):
+    for table in ("import_records", "web_home_prices", "web_homes", "importers"):
+        con.execute(text(f"DELETE FROM {table} WHERE is_demo = 1"))
+
+
+def extras_missing(con):
+    has_imports = con.execute(text("SELECT 1 FROM import_records WHERE is_demo = 1 LIMIT 1")).first()
+    has_homes = con.execute(text("SELECT 1 FROM web_home_prices WHERE is_demo = 1 LIMIT 1")).first()
+    return not (has_imports and has_homes)
+
+
+def fill_extras(con, hasta, seed):
+    """Crea importaciones de los últimos 6 meses y precios destacados en las
+    webs de los últimos 14 días, a partir de los productos de ferretería."""
+    if not extras_missing(con):
+        return 0, 0
+    delete_extras(con)
+    rng = random.Random(f"{seed}|extras")
+    tv = con.execute(text("SELECT id FROM categories WHERE code = :c"), {"c": TV_CATEGORY}).scalar()
+
+    # Último precio conocido de cada producto de ferretería, con su nombre y marca.
+    latest = con.execute(text("""
+        SELECT p.product_code, p.category_id, p.brand_id, b.code AS brand, c.code AS category,
+               MAX(p.name) AS name, AVG(p.min_price) AS price
+        FROM price_entries p
+        JOIN (SELECT product_code AS pc, MAX(date) AS last_date FROM price_entries
+              WHERE category_id != :tv GROUP BY product_code) m
+          ON m.pc = p.product_code AND m.last_date = p.date
+        JOIN brands b ON b.id = p.brand_id
+        JOIN categories c ON c.id = p.category_id
+        WHERE p.category_id != :tv
+        GROUP BY p.product_code, p.category_id, p.brand_id, b.code, c.code
+    """), {"tv": tv or -1}).mappings().all()
+
+    # Importaciones
+    importer_ids = []
+    for name in DEMO_IMPORTERS:
+        con.execute(text("INSERT INTO importers (code, is_demo) VALUES (:c, 1)"), {"c": name})
+        importer_ids.append(con.execute(text("SELECT id FROM importers WHERE code = :c"), {"c": name}).scalar())
+    imported = [r for r in latest if r["brand"] in IMPORT_BRANDS]
+    imports = []
+    for r in imported:
+        for _ in range(rng.randint(2, 4)):
+            imports.append({
+                "date": (hasta - timedelta(days=rng.randint(0, 180))).isoformat(),
+                "category_id": r["category_id"], "brand_id": r["brand_id"], "product_code": r["product_code"],
+                "importer_id": rng.choice(importer_ids),
+                "description": f"{(r['name'] or r['product_code']).upper()}, {r['brand']}",
+                "cost": round(float(r["price"]) * rng.uniform(0.38, 0.52), 4),   # costo unitario FOB en S/
+                "quantity": rng.choice([24, 48, 60, 96, 120, 200, 240, 500]),
+                "aduana_code": f"{rng.randint(118000, 118999)} | {rng.randint(1, 12)}",
+                "feature1": r["category"][:40], "feature2": rng.choice(["CHINA", "BRASIL", "COLOMBIA", "MEXICO"]),
+                "origin": r["category"][:120], "is_demo": True,
+            })
+    if imports:
+        con.execute(text("INSERT INTO import_records (date, category_id, brand_id, product_code, importer_id, "
+                         "description, cost, quantity, aduana_code, feature1, feature2, origin, is_demo) VALUES "
+                         "(:date, :category_id, :brand_id, :product_code, :importer_id, :description, :cost, "
+                         ":quantity, :aduana_code, :feature1, :feature2, :origin, :is_demo)"), imports)
+
+    # Precios destacados en la página de inicio de cada tienda: productos en
+    # promoción ese día (precio de lista mayor al precio de venta).
+    retail_ids = dict(con.execute(text("SELECT code, id FROM retails")).fetchall())
+    homes = []
+    for code, url in DEMO_HOMES.items():
+        if code in retail_ids:
+            con.execute(text("INSERT INTO web_homes (country, retail_id, url, created_at, is_demo) "
+                             "VALUES ('PE', :r, :u, :d, 1)"), {"r": retail_ids[code], "u": url, "d": hasta.isoformat()})
+    since = (hasta - timedelta(days=HOME_DAYS)).isoformat()
+    promos = con.execute(text("""
+        SELECT p.date, p.retail_id, p.brand_id, p.name, p.product_code, c.code AS category,
+               MIN(p.min_price) AS offer, MAX(p.list_price) AS normal
+        FROM price_entries p JOIN categories c ON c.id = p.category_id
+        JOIN retails r ON r.id = p.retail_id
+        WHERE p.category_id != :tv AND p.date >= :since AND r.code IN ('PROMART','SODIMAC','OECHSLE','PLAZAVEA')
+          AND p.list_price > p.min_price
+        GROUP BY p.date, p.retail_id, p.brand_id, p.name, p.product_code, c.code
+    """), {"tv": tv or -1, "since": since}).mappings().all()
+    by_day = {}
+    for r in promos:
+        by_day.setdefault((r["date"], r["retail_id"]), []).append(r)
+    for key in sorted(by_day):
+        rows = sorted(by_day[key], key=lambda r: r["product_code"])
+        for r in rng.sample(rows, min(len(rows), 6)):
+            offer, normal = float(r["offer"]), float(r["normal"])
+            homes.append({"date": str(r["date"])[:10], "retail_id": r["retail_id"], "brand_id": r["brand_id"],
+                          "product": (r["name"] or r["product_code"])[:200], "actual": offer, "offer": offer,
+                          "normal": normal, "discounts": f"{round((1 - offer / normal) * 100)}%",
+                          "description": r["category"], "is_demo": True})
+    if homes:
+        con.execute(text("INSERT INTO web_home_prices (date, retail_id, brand_id, product, actual, offer, normal, "
+                         "discounts, description, is_demo) VALUES (:date, :retail_id, :brand_id, :product, :actual, "
+                         ":offer, :normal, :discounts, :description, :is_demo)"), homes)
+    return len(imports), len(homes)
 
 
 def main(argv=None):
@@ -245,12 +362,17 @@ def main(argv=None):
             print("No hay datos de demostración que borrar.")
             return
         if pairs_preview is not None:
-            missing = any(plan_pair(k, v, args, _category_last_real(pairs_preview),
+            last_real = _category_last_real(pairs_preview)
+            missing = any(plan_pair(k, v, args, last_real,
                                     random.Random(f"{args.semilla}|{k[0]}|{k[1]}"))
                           for k, v in pairs_preview.items())
             if not missing:
                 print("No faltaba ninguna fecha entre "
                       f"{args.desde:%d/%m/%Y} y {args.hasta:%d/%m/%Y}. Usa --reset para regenerar la demo.")
+                with db.engine.begin() as con:
+                    if extras_missing(con):
+                        n_imp, n_home = fill_extras(con, args.hasta, args.semilla)
+                        print(f"Importaciones de demostración: {n_imp} · precios destacados en webs: {n_home}")
                 return
 
         backup = backup_sqlite(app)
@@ -291,6 +413,8 @@ def main(argv=None):
                                      ":alert_type, :previous_value, :new_value, :created_at, :notified, :is_demo)"),
                                 alerts)
 
+            n_imp, n_home = fill_extras(con, args.hasta, args.semilla)
+
         by_cat = {}
         for r in new_rows:
             by_cat[r["category_id"]] = by_cat.get(r["category_id"], 0) + 1
@@ -299,6 +423,8 @@ def main(argv=None):
               f"(del {args.desde:%d/%m/%Y} al {args.hasta:%d/%m/%Y}) · alertas: {len(alerts)}")
         for cat_id, n in sorted(by_cat.items(), key=lambda kv: -kv[1]):
             print(f"  {names.get(cat_id, cat_id)}: {n}")
+        if n_imp or n_home:
+            print(f"Importaciones de demostración: {n_imp} · precios destacados en webs: {n_home}")
         if not new_rows:
             print("No faltaba ninguna fecha. Usa --reset para regenerar la demo.")
 
